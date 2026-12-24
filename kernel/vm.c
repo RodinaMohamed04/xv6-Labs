@@ -142,10 +142,39 @@ walkaddr(pagetable_t pagetable, uint64 va)
 
 
 #if defined(LAB_PGTBL) || defined(SOL_MMAP) || defined(SOL_COW)
-void
-vmprint(pagetable_t pagetable) {
-  // your code here
+
+static void
+vmprintwalk(pagetable_t pagetable, int level, uint64 va)
+{
+  for(int i = 0; i < 512; i++){
+    pte_t pte = pagetable[i];
+
+    if(pte & PTE_V){
+      uint64 entry_va = va | ((uint64)i << PXSHIFT(level));
+      uint64 pa = PTE2PA(pte);
+
+      // Print indentation according to the current level.
+      for(int j = 0; j < 3 - level; j++)
+        printf(" ..");
+
+      printf("%p: pte %p pa %p\n",
+             (void*)entry_va, (void*)pte, (void*)pa);
+
+      // Follow the entry only if it points to a lower-level page table.
+      if(level > 0 && !PTE_LEAF(pte)){
+        vmprintwalk((pagetable_t)pa, level - 1, entry_va);
+      }
+    }
+  }
 }
+
+void
+vmprint(pagetable_t pagetable)
+{
+  printf("page table %p\n", (void*)pagetable);
+  vmprintwalk(pagetable, 2, 0);
+}
+
 #endif
 
 
