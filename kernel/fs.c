@@ -463,15 +463,17 @@ bmap(struct inode *ip, uint bn)
     brelse(bp);
     return addr;
   }
-  bn -= NINDIRECT;
+    bn -= NINDIRECT;
+
   if(bn >= NINDIRECT * NINDIRECT)
     panic("bmap: out of range");
 
   i = bn / NINDIRECT;
   j = bn % NINDIRECT;
-  if ((addr = ip->addrs[NDIRECT + 1]) == 0){
+  
+    if((addr = ip->addrs[NDIRECT + 1]) == 0){
     addr = balloc(ip->dev);
-    if (addr == 0)
+    if(addr == 0)
       return 0;
     ip->addrs[NDIRECT + 1] = addr;
   }
