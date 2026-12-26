@@ -443,73 +443,121 @@ bmap(struct inode *ip, uint bn)
   }
   bn -= NDIRECT;
 
+ 
   if(bn < NINDIRECT){
-    // Load indirect block, allocating if necessary.
+    // Check if the single indirect block already exists.
+    // If it does not exist, allocate a new disk block for it.
     if((addr = ip->addrs[NDIRECT]) == 0){
       addr = balloc(ip->dev);
       if(addr == 0)
         return 0;
+
+      // Save the address of the newly allocated indirect block in the inode.
       ip->addrs[NDIRECT] = addr;
     }
+
+    // Read the indirect block from disk to access its array of block addresses.
     bp = bread(ip->dev, addr);
     a = (uint*)bp->data;
+
+    // Check if the required data block is already allocated.
+    // If not, allocate a new data block and store its address in the indirect block.
     if((addr = a[bn]) == 0){
       addr = balloc(ip->dev);
       if(addr){
         a[bn] = addr;
+
+        // Record the modification of the indirect block in the log.
         log_write(bp);
       }
     }
+
+    // Release the buffer after finishing access to the indirect block.
     brelse(bp);
     return addr;
   }
-    bn -= NINDIRECT;
 
+  // Skip the block numbers covered by the single indirect addressing.
+  // The remaining block number is now relative to the double indirect section.
+  bn -= NINDIRECT;
+
+  // Check that the requested block is within the maximum double indirect capacity.
+  // Each second-level indirect block contains NINDIRECT addresses.
   if(bn >= NINDIRECT * NINDIRECT)
     panic("bmap: out of range");
 
+  // Calculate the index of the second-level indirect block.
+  // i identifies which entry to use in the double indirect block.
   i = bn / NINDIRECT;
+
+  // Calculate the index of the data block inside the second-level indirect block.
+  // j identifies which entry to use inside that block.
   j = bn % NINDIRECT;
-  
-    if((addr = ip->addrs[NDIRECT + 1]) == 0){
+
+  // Check if the double indirect block already exists.
+  // If it does not exist, allocate a new block for it.
+  if((addr = ip->addrs[NDIRECT + 1]) == 0){
     addr = balloc(ip->dev);
     if(addr == 0)
       return 0;
+
+    // Store the address of the double indirect block in the inode.
     ip->addrs[NDIRECT + 1] = addr;
   }
 
+  // Read the double indirect block from disk.
+  // Its entries point to second-level indirect blocks, not directly to data blocks.
   bp = bread(ip->dev, addr);
   a = (uint*)bp->data;
 
+  // Check if the required second-level indirect block exists.
+  // If it does not exist, allocate a new block for it.
   if(a[i] == 0){
     a[i] = balloc(ip->dev);
     if(a[i] == 0){
+      // Release the buffer before returning if allocation fails.
       brelse(bp);
       return 0;
     }
+
+    // Save the new second-level block address in the double indirect block.
     log_write(bp);
   }
 
+  // Get the address of the required second-level indirect block.
   addr = a[i];
+
+  // Release the double indirect block buffer because we no longer need it.
   brelse(bp);
 
+  // Read the second-level indirect block from disk.
+  // This block contains the actual addresses of the data blocks.
   bp = bread(ip->dev, addr);
   a = (uint*)bp->data;
 
+  // Check if the required data block already exists.
+  // If it does not exist, allocate a new data block for the file.
   if(a[j] == 0){
     a[j] = balloc(ip->dev);
     if(a[j] == 0){
+      // Release the buffer if data block allocation fails.
       brelse(bp);
       return 0;
     }
+
+    // Save the new data block address in the second-level indirect block.
     log_write(bp);
   }
 
+  // Get the physical address of the requested data block.
   addr = a[j];
+
+  // Release the second-level indirect block buffer.
   brelse(bp);
+
+  // Return the physical disk block address to the caller.
   return addr;
 
-}
 
 // Truncate inode (discard contents).
 // Caller must hold ip->lock.
