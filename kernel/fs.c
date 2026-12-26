@@ -559,15 +559,23 @@ bmap(struct inode *ip, uint bn)
   return addr;
 
 
-// Truncate inode (discard contents).
+}
+
+// itrunc() traverses the entire block-addressing structure
+//  frees the data blocks first
+//  then the indirect address blocks
+//  and finally resets the inode.
+
 // Caller must hold ip->lock.
+
 void
 itrunc(struct inode *ip)
 {
   int i, j;
   struct buf *bp, *bp2;
   uint *a, *a2;
-
+  
+  // FREE DIRECT DATA BLOCKS
   for(i = 0; i < NDIRECT; i++){
     if(ip->addrs[i]){
       bfree(ip->dev, ip->addrs[i]);
@@ -575,6 +583,8 @@ itrunc(struct inode *ip)
     }
   }
 
+
+  // FREE SINGLY-INDIRECT BLOCKS
   if(ip->addrs[NDIRECT]){
     bp = bread(ip->dev, ip->addrs[NDIRECT]);
     a = (uint*)bp->data;
@@ -587,6 +597,9 @@ itrunc(struct inode *ip)
     ip->addrs[NDIRECT] = 0;
   }
 
+
+
+  // FREE DOUBLY-INDIRECT BLOCKS
   if (ip->addrs[NDIRECT + 1]){
     bp = bread(ip->dev, ip->addrs[NDIRECT + 1]);
     a = (uint *)bp->data;
@@ -611,6 +624,8 @@ itrunc(struct inode *ip)
     ip->addrs[NDIRECT + 1] = 0;
   }
 
+
+  // RESET THE INODE
   ip->size = 0;
   iupdate(ip);
 }
